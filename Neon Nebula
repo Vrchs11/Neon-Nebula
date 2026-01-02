@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Mobile Web App optimization -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#050505">
+    
+    <title>Neon Nebula</title>
+    
+    <!-- Favicon (Data URI for self-containment) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,10 90,90 10,90' fill='cyan' stroke='white' stroke-width='5'/></svg>">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* Disables standard touch gestures like scrolling */
+            user-select: none; /* Prevents text selection */
+        }
+        canvas {
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            color: #0ff;
+            text-shadow: 0 0 10px #0ff;
+            box-sizing: border-box;
+        }
+        .menu-card {
+            pointer-events: auto;
+            background: rgba(0, 10, 20, 0.95);
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            border-top: 4px solid #0ff;
+            border-radius: 4px;
+            padding: 2rem;
+            text-align: center;
+            box-shadow: 0 0 50px rgba(0, 255, 255, 0.15);
+            backdrop-filter: blur(12px);
+            max-width: 400px;
+            width: 90%;
+            position: relative;
+        }
+        .btn {
+            pointer-events: auto;
+            background: linear-gradient(180deg, #0ff 0%, #0aa 100%);
+            color: #002;
+            border: none;
+            padding: 12px 30px;
+            font-weight: 900;
+            font-size: 1.1rem;
+            letter-spacing: 1px;
+            border-radius: 2px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 1.5rem;
+            text-shadow: none;
+            width: 100%;
+            text-transform: uppercase;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .btn:hover {
+            background: #fff;
+            box-shadow: 0 0 20px #0ff;
+            transform: translateY(-2px);
+        }
+        .btn:active {
+            transform: translateY(1px);
+        }
+        .btn:disabled {
+            background: #345;
+            color: #89a;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+        .leaderboard {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(0, 255, 255, 0.1);
+            border-radius: 4px;
+            padding: 10px;
+            margin-top: 15px;
+            max-height: 150px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+            text-align: left;
+        }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #0ff; border-radius: 2px; }
+        
+        .neon-input {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid #048;
+            border-bottom: 2px solid #0ff;
+            color: #fff;
+            padding: 12px;
+            width: 100%;
+            text-align: center;
+            font-family: monospace;
+            font-size: 1.4rem;
+            border-radius: 2px;
+            outline: none;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: 0.3s;
+        }
+        .neon-input:focus {
+            background: rgba(0, 25, 50, 0.8);
+            border-color: #fff;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <!-- HUD Header -->
+        <div class="flex justify-between items-start w-full">
+            <div>
+                <div class="text-[10px] text-blue-400 font-bold tracking-widest">SCORE</div>
+                <div class="text-3xl font-black font-mono" id="scoreVal">0</div>
+            </div>
+            <div class="text-right">
+                <div class="text-[10px] text-blue-400 font-bold tracking-widest">SECTOR RECORD</div>
+                <div class="text-2xl font-mono text-white" id="highScoreVal">---</div>
+            </div>
+        </div>
+
+        <!-- Persistent Username Display (Bottom Left) -->
+        <div id="usernameDisplay" class="absolute bottom-5 left-5 text-blue-400 font-mono text-xs opacity-0 transition-opacity duration-1000 pointer-events-auto">
+            PILOT // <span id="currentUserTag" class="text-white font-bold tracking-widest text-lg">---</span>
+        </div>
+
+        <!-- Version Footer (Bottom Right) -->
+        <div class="absolute bottom-5 right-5 text-right opacity-30 text-[10px] font-mono pointer-events-none">
+            NEON NEBULA v1.0<br>SYSTEM ONLINE
+        </div>
+
+        <!-- Username Setup Modal -->
+        <div id="usernameModal" class="hidden absolute inset-0 bg-black/95 flex flex-col items-center justify-center z-50 pointer-events-auto">
+            <div class="menu-card">
+                <h2 class="text-2xl font-black mb-1 text-white tracking-widest">PILOT REGISTRATION</h2>
+                <div class="h-0.5 w-full bg-gradient-to-r from-transparent via-cyan-500 to-transparent mb-6 opacity-50"></div>
+                <p class="text-xs mb-8 text-blue-200">Enter a unique callsign for the leaderboards.<br>This designation is permanent.</p>
+                <input type="text" id="usernameInput" maxlength="10" placeholder="CALLSIGN" class="neon-input mb-2" autocomplete="off">
+                <div class="h-4">
+                    <p id="usernameError" class="text-red-500 text-[10px] font-bold tracking-wider hidden animate-pulse">INVALID DESIGNATION</p>
+                </div>
+                <button id="saveUsernameBtn" class="btn">INITIALIZE SYSTEM</button>
+            </div>
+        </div>
+
+        <!-- Start Menu -->
+        <div id="startMenu" class="self-center flex flex-col items-center hidden z-40">
+            <div class="menu-card">
+                <h1 class="text-5xl font-black mb-0 tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-cyan-400" style="filter: drop-shadow(0 0 10px rgba(0,255,255,0.5));">NEON<br>NEBULA</h1>
+                <p class="text-[10px] mb-6 text-cyan-200 tracking-[0.3em] font-bold mt-2">HYPER-REFLEX SURVIVAL</p>
+                
+                <div class="leaderboard" id="leaderboardList">
+                    <div class="flex justify-center items-center h-20">
+                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-cyan-400"></div>
+                    </div>
+                </div>
+
+                <button id="startBtn" class="btn">LAUNCH MISSION</button>
+                <div class="mt-4 text-[9px] text-cyan-600 uppercase tracking-widest">
+                    Desktop: WASD/Arrows &bull; Mobile: Touch & Drag
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over Menu -->
+        <div id="gameOverMenu" class="hidden self-center flex flex-col items-center z-40">
+            <div class="menu-card border-red-500 border-top-red-500" style="border-top-color: #f00; box-shadow: 0 0 30px rgba(255, 0, 0, 0.2);">
+                <h2 class="text-4xl font-black mb-2 text-red-500 tracking-widest" style="text-shadow: 0 0 10px rgba(255,0,0,0.8);">CRITICAL<br>FAILURE</h2>
+                
+                <div class="my-6">
+                    <p class="text-xs text-red-300 tracking-widest mb-1">FINAL SCORE</p>
+                    <p class="text-5xl font-mono text-white" id="finalScoreVal">0</p>
+                </div>
+                
+                <p id="newRecordMsg" class="text-yellow-400 text-xs font-bold tracking-widest hidden mb-4 py-1 px-2 border border-yellow-400/30 bg-yellow-400/10 rounded">NEW PERSONAL RECORD</p>
+                
+                <button id="restartBtn" class="btn hover:bg-white hover:text-red-900" style="background: linear-gradient(180deg, #f44 0%, #a00 100%); color: white;">REBOOT SYSTEM</button>
+            </div>
+        </div>
+        
+        <div></div> 
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, query, onSnapshot, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /**
+         * ------------------------------------------------------------------
+         * CONFIGURATION FOR DEPLOYMENT
+         * ------------------------------------------------------------------
+         * If hosting this file publicly (e.g., GitHub Pages, Netlify),
+         * replace the section below with your own Firebase project keys.
+         */
+        
+        let firebaseConfig, appId;
+
+        if (typeof __firebase_config !== 'undefined') {
+            // Internal Environment (Do not edit if running in Preview)
+            firebaseConfig = JSON.parse(__firebase_config);
+            appId = typeof __app_id !== 'undefined' ? __app_id : 'neon-nebula-v1';
+        } else {
+            // EXTERNAL HOSTING: Paste your Firebase Config here
+            // const firebaseConfig = {
+            //     apiKey: "YOUR_API_KEY",
+            //     authDomain: "YOUR_PROJECT.firebaseapp.com",
+            //     projectId: "YOUR_PROJECT_ID",
+            //     storageBucket: "YOUR_PROJECT.appspot.com",
+            //     messagingSenderId: "YOUR_SENDER_ID",
+            //     appId: "YOUR_APP_ID"
+            // };
+            // const appId = "neon-nebula-prod";
+            
+            console.warn("Firebase Config missing! Game will run in offline mode.");
+        }
+
+        // Initialize Services
+        let auth, db, user;
+        let isOnline = false;
+
+        if (firebaseConfig) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                isOnline = true;
+            } catch (e) {
+                console.error("Firebase init error:", e);
+            }
+        }
+
+        // --- DOM Elements ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('scoreVal');
+        const highScoreVal = document.getElementById('highScoreVal');
+        const finalScoreVal = document.getElementById('finalScoreVal');
+        const startMenu = document.getElementById('startMenu');
+        const gameOverMenu = document.getElementById('gameOverMenu');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const leaderboardList = document.getElementById('leaderboardList');
+        const newRecordMsg = document.getElementById('newRecordMsg');
+        const usernameModal = document.getElementById('usernameModal');
+        const usernameInput = document.getElementById('usernameInput');
+        const saveUsernameBtn = document.getElementById('saveUsernameBtn');
+        const usernameDisplay = document.getElementById('usernameDisplay');
+        const currentUserTag = document.getElementById('currentUserTag');
+        const usernameError = document.getElementById('usernameError');
+
+        // --- Game State ---
+        let gameActive = false;
+        let score = 0;
+        let userHighScore = 0;
+        let speedMultiplier = 1;
+        let animationFrame;
+        let currentUsername = "";
+        
+        // --- Configuration ---
+        const config = {
+            playerSize: 30,
+            asteroidBaseSpeed: 4,
+            spawnRate: 0.03,
+            starCount: 150
+        };
+
+        let player = { x: 0, y: 0, width: 35, height: 35, targetX: 0, targetY: 0, trail: [] };
+        let asteroids = [];
+        let particles = [];
+        let stars = [];
+        const keys = {};
+
+        // --- Authentication & Data Logic ---
+
+        async function initGameAuth() {
+            if (!isOnline) {
+                // Offline fallback
+                currentUserTag.innerText = "OFFLINE";
+                usernameDisplay.classList.remove('opacity-0');
+                startMenu.classList.remove('hidden');
+                leaderboardList.innerHTML = '<p class="text-center opacity-50 text-xs mt-4">OFFLINE MODE<br>SCORES NOT SAVED</p>';
+                return;
+            }
+
+            onAuthStateChanged(auth, (u) => {
+                user = u;
+                if (user) {
+                    checkUserProfile();
+                }
+            });
+
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Auth failed", err);
+            }
+        }
+
+        async function checkUserProfile() {
+            if (!user) return;
+            
+            const profileDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info');
+            
+            try {
+                const profileSnap = await getDoc(profileDocRef);
+                if (profileSnap.exists() && profileSnap.data().username) {
+                    currentUsername = profileSnap.data().username;
+                    finalizeLogin();
+                } else {
+                    usernameModal.classList.remove('hidden');
+                    usernameInput.focus();
+                }
+            } catch (e) {
+                console.error("Profile check error", e);
+                finalizeLogin(); // Fallback
+            }
+        }
+
+        saveUsernameBtn.addEventListener('click', async () => {
+            const name = usernameInput.value.trim().toUpperCase();
+            
+            if (name.length < 3) {
+                showError("TOO SHORT (MIN 3)");
+                return;
+            }
+            if (!/^[A-Z0-9]+$/.test(name)) {
+                showError("LETTERS & NUMBERS ONLY");
+                return;
+            }
+
+            saveUsernameBtn.disabled = true;
+            saveUsernameBtn.innerText = "ENCRYPTING...";
+
+            try {
+                const profileDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info');
+                await setDoc(profileDocRef, { username: name });
+                
+                currentUsername = name;
+                usernameModal.classList.add('hidden');
+                finalizeLogin();
+            } catch (e) {
+                console.error("Save error", e);
+                showError("NETWORK ERROR");
+                saveUsernameBtn.disabled = false;
+                saveUsernameBtn.innerText = "INITIALIZE SYSTEM";
+            }
+        });
+
+        function showError(msg) {
+            usernameError.innerText = msg;
+            usernameError.classList.remove('hidden');
+            setTimeout(() => usernameError.classList.add('hidden'), 3000);
+        }
+
+        function finalizeLogin() {
+            currentUserTag.innerText = currentUsername || "GUEST";
+            usernameDisplay.classList.remove('opacity-0');
+            startMenu.classList.remove('hidden');
+            
+            syncLeaderboard();
+            fetchUserHighScore();
+        }
+
+        async function fetchUserHighScore() {
+            if (!user) return;
+            const userDoc = doc(db, 'artifacts', appId, 'users', user.uid, 'stats', 'record');
+            try {
+                const snap = await getDoc(userDoc);
+                if (snap.exists()) {
+                    userHighScore = snap.data().score || 0;
+                }
+            } catch(e) {}
+        }
+
+        function syncLeaderboard() {
+            if (!user) return;
+            const scoresRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+            
+            onSnapshot(scoresRef, (snapshot) => {
+                const data = [];
+                snapshot.forEach(doc => data.push(doc.data()));
+                
+                const sorted = data.sort((a, b) => b.score - a.score).slice(0, 5);
+                
+                if (sorted.length > 0) {
+                    highScoreVal.innerText = sorted[0].score; // Global best in HUD
+                    
+                    leaderboardList.innerHTML = '<div class="text-blue-400 font-bold mb-2 text-[10px] tracking-widest border-b border-blue-900 pb-1">ELITE SQUADRON</div>' + 
+                        sorted.map((s, i) => {
+                            const displayName = s.username || s.uid.substring(0,6).toUpperCase();
+                            const isMe = s.uid === user.uid;
+                            const rankColor = i === 0 ? 'text-yellow-400' : (i === 1 ? 'text-gray-300' : (i === 2 ? 'text-amber-600' : 'text-cyan-700'));
+                            
+                            return `
+                                <div class="flex justify-between py-1.5 border-b border-white/5 ${isMe ? 'bg-cyan-500/10' : ''}">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono font-bold ${rankColor} w-4 text-center">${i+1}</span>
+                                        <span class="${isMe ? 'text-white font-bold' : 'text-cyan-200'} text-xs tracking-wider">
+                                            ${displayName}
+                                        </span>
+                                    </div>
+                                    <span class="font-mono text-white text-xs">${s.score}</span>
+                                </div>
+                            `;
+                        }).join('');
+                } else {
+                    leaderboardList.innerHTML = '<p class="text-center opacity-50 text-xs mt-4">NO DATA FOUND</p>';
+                }
+            }, (err) => {
+                console.log("Offline or permission error");
+            });
+        }
+
+        async function saveScore(finalScore) {
+            if (!user || !isOnline) return;
+            
+            try {
+                const publicDoc = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', user.uid);
+                const currentPublic = await getDoc(publicDoc);
+                
+                // Public Leaderboard Update
+                if (!currentPublic.exists() || finalScore > currentPublic.data().score) {
+                    await setDoc(publicDoc, {
+                        uid: user.uid,
+                        score: finalScore,
+                        username: currentUsername,
+                        timestamp: Date.now()
+                    });
+                } else if (currentPublic.exists() && currentPublic.data().username !== currentUsername) {
+                    await setDoc(publicDoc, { username: currentUsername }, { merge: true });
+                }
+
+                // Personal Stats Update
+                if (finalScore > userHighScore) {
+                    userHighScore = finalScore;
+                    newRecordMsg.classList.remove('hidden');
+                    const privateDoc = doc(db, 'artifacts', appId, 'users', user.uid, 'stats', 'record');
+                    await setDoc(privateDoc, { score: finalScore, timestamp: Date.now() });
+                } else {
+                    newRecordMsg.classList.add('hidden');
+                }
+            } catch (e) {
+                console.error("Score save failed", e);
+            }
+        }
+
+        // --- Game Engine ---
+
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        const handlePointer = (e) => {
+            e.preventDefault(); // Prevent default touch actions
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            // For touch, we want relative movement or direct tracking?
+            // Direct tracking feels best for this genre
+            player.targetX = clientX - rect.left;
+            player.targetY = clientY - rect.top;
+        };
+
+        let isPointerDown = false;
+        canvas.addEventListener('mousedown', (e) => { isPointerDown = true; handlePointer(e); });
+        window.addEventListener('mouseup', () => isPointerDown = false);
+        canvas.addEventListener('mousemove', (e) => { if(isPointerDown) handlePointer(e); });
+        
+        canvas.addEventListener('touchstart', (e) => { isPointerDown = true; handlePointer(e); }, {passive: false});
+        canvas.addEventListener('touchmove', (e) => { if(isPointerDown) handlePointer(e); }, {passive: false});
+        canvas.addEventListener('touchend', (e) => { isPointerDown = false; e.preventDefault(); });
+
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < config.starCount; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 2,
+                    speed: Math.random() * 3 + 1,
+                    color: Math.random() > 0.8 ? '#4df' : '#fff'
+                });
+            }
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            // Keep player within bounds if resized
+            player.x = Math.min(canvas.width/2, canvas.width - 20);
+            player.y = Math.min(canvas.height*0.8, canvas.height - 20);
+            player.targetX = player.x;
+            player.targetY = player.y;
+            initStars();
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function generatePolyPoints(size) {
+            const points = [];
+            const segments = 8;
+            for (let i = 0; i < segments; i++) {
+                const angle = (i / segments) * Math.PI * 2;
+                const r = size/2 * (0.8 + Math.random() * 0.4);
+                points.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+            }
+            return points;
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 20; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 15,
+                    vy: (Math.random() - 0.5) * 15,
+                    life: 1.0,
+                    color: color || '#0ff'
+                });
+            }
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            score += 1;
+            scoreVal.innerText = Math.floor(score / 10);
+            speedMultiplier = 1 + (score / 5000);
+
+            // Movement logic
+            const pSpeed = 12; // Snappier movement
+            if (keys['ArrowLeft'] || keys['KeyA']) player.targetX -= pSpeed;
+            if (keys['ArrowRight'] || keys['KeyD']) player.targetX += pSpeed;
+            if (keys['ArrowUp'] || keys['KeyW']) player.targetY -= pSpeed;
+            if (keys['ArrowDown'] || keys['KeyS']) player.targetY += pSpeed;
+
+            // Smooth Lerp
+            player.x += (player.targetX - player.x) * 0.2;
+            player.y += (player.targetY - player.y) * 0.2;
+            
+            // Screen Boundaries
+            player.x = Math.max(20, Math.min(canvas.width - 20, player.x));
+            player.y = Math.max(20, Math.min(canvas.height - 20, player.y));
+            // Update target to match constrained position prevents "sticking" feeling
+            if (!isPointerDown && !Object.values(keys).some(k=>k)) {
+                 player.targetX = player.x;
+                 player.targetY = player.y;
+            }
+
+            // Trail
+            player.trail.push({x: player.x, y: player.y, alpha: 0.8});
+            if (player.trail.length > 12) player.trail.shift();
+            player.trail.forEach(t => t.alpha -= 0.08);
+
+            // Stars Background
+            stars.forEach(s => {
+                s.y += s.speed * speedMultiplier;
+                if (s.y > canvas.height) { s.y = 0; s.x = Math.random() * canvas.width; }
+            });
+
+            // Spawning Asteroids
+            if (Math.random() < config.spawnRate * speedMultiplier) {
+                const size = Math.random() * 40 + 20;
+                asteroids.push({
+                    x: Math.random() * canvas.width, y: -size, width: size, height: size,
+                    speed: (Math.random() * 2 + config.asteroidBaseSpeed) * speedMultiplier,
+                    rotation: 0, rotSpeed: (Math.random() - 0.5) * 0.1,
+                    points: generatePolyPoints(size)
+                });
+            }
+
+            // Update Asteroids & Collision
+            for (let i = asteroids.length - 1; i >= 0; i--) {
+                const a = asteroids[i];
+                a.y += a.speed;
+                a.rotation += a.rotSpeed;
+                
+                // Simple Circle Collision
+                const dx = player.x - a.x;
+                const dy = player.y - a.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                if (dist < (player.width/2 + a.width/2) - 8) {
+                    endGame();
+                    return; // Stop update immediately
+                }
+                
+                if (a.y > canvas.height + a.height) asteroids.splice(i, 1);
+            }
+            
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.03;
+                if(p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            // Motion blur effect
+            ctx.fillStyle = 'rgba(5, 5, 5, 0.4)'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Stars
+            stars.forEach(s => {
+                ctx.fillStyle = s.color;
+                ctx.globalAlpha = Math.random() * 0.5 + 0.3;
+                ctx.fillRect(s.x, s.y, s.size, s.size);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Player Trail
+            if (player.trail.length > 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#0ff';
+                ctx.lineCap = 'round';
+                for (let i = 0; i < player.trail.length - 1; i++) {
+                    const p1 = player.trail[i];
+                    const p2 = player.trail[i+1];
+                    ctx.globalAlpha = p1.alpha;
+                    ctx.lineWidth = i * 2;
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                }
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Player Ship
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            // Tilt effect based on movement
+            const tilt = (player.targetX - player.x) * 0.05;
+            ctx.rotate(tilt * Math.PI / 180);
+            
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#0ff';
+            ctx.strokeStyle = '#0ff';
+            ctx.fillStyle = '#000';
+            ctx.lineWidth = 2;
+            
+            ctx.beginPath();
+            ctx.moveTo(0, -25); 
+            ctx.lineTo(18, 18); 
+            ctx.lineTo(0, 10); 
+            ctx.lineTo(-18, 18);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            
+            // Engine glow
+            ctx.fillStyle = '#0ff';
+            ctx.beginPath();
+            ctx.arc(0, 15, Math.random() * 5 + 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Asteroids
+            asteroids.forEach(a => {
+                ctx.save();
+                ctx.translate(a.x, a.y);
+                ctx.rotate(a.rotation);
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#d0f';
+                ctx.strokeStyle = '#d0f';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(a.points[0].x, a.points[0].y);
+                for(let i=1; i<a.points.length; i++) ctx.lineTo(a.points[i].x, a.points[i].y);
+                ctx.closePath();
+                ctx.stroke();
+                
+                // Inner glow
+                ctx.fillStyle = 'rgba(200, 0, 255, 0.05)';
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Math.random() * 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+
+            if (gameActive || particles.length > 0) {
+                animationFrame = requestAnimationFrame(() => {
+                    update();
+                    draw();
+                });
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            speedMultiplier = 1;
+            asteroids = [];
+            particles = [];
+            player.trail = [];
+            player.x = canvas.width / 2;
+            player.y = canvas.height * 0.8;
+            player.targetX = player.x;
+            player.targetY = player.y;
+            gameActive = true;
+            
+            startMenu.classList.add('hidden');
+            gameOverMenu.classList.add('hidden');
+            
+            draw();
+        }
+
+        function endGame() {
+            gameActive = false;
+            // Don't cancel animation frame immediately, let particles finish
+            
+            createExplosion(player.x, player.y, '#0ff');
+            createExplosion(player.x, player.y, '#fff');
+            createExplosion(player.x, player.y, '#f0f');
+
+            const currentScore = Math.floor(score / 10);
+            finalScoreVal.innerText = currentScore;
+            
+            // Delay showing menu slightly for dramatic effect
+            setTimeout(() => {
+                gameOverMenu.classList.remove('hidden');
+            }, 800);
+            
+            saveScore(currentScore);
+        }
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        // Kickoff
+        initGameAuth();
+
+    </script>
+</body>
+</html>
